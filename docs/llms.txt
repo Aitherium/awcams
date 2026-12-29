@@ -1,0 +1,28 @@
+# awcams
+
+> Private camera recording and one-line event summaries, on storage you own.
+
+Home cameras record to someone else's servers, keep footage on their terms, and tell you "motion detected" forty times a day without saying what moved.
+
+## Install
+
+```
+pip install awcams
+```
+
+## Use it in 30 seconds
+
+Point it at one RTSP camera, enable it, and read back a one-line description of each event.
+
+## Composes with
+
+- [awvision](https://aitherium.github.io/awvision/) — See an image — describe it, ask it a question, compare two.
+- [awnode](https://aitherium.github.io/awnode/) — A lightweight local gateway — bridges your apps to the AI backends you chose.
+
+## Where it lives
+
+- Repo: https://github.com/Aitherium/awcams
+- Docs: https://aitherium.github.io/awcams/
+- Manifest (keys + the one-line adoption story): https://aitherium.github.io/awcams/aither-manifest.json
+
+Everything Aitherium, in one file for agents: https://aitherium.com/llms.txt

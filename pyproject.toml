@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=45", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "awcams"
+version = "0.1.0"
+description = "Private camera recording and one-line event summaries, on storage you own"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{name = "AitherOS"}]
+license = {text = "Apache-2.0"}
+keywords = ["camera", "nvr", "home-assistant", "ffmpeg", "privacy"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Multimedia :: Video :: Capture",
+]
+
+[project.scripts]
+awcams = "awcams.cli:main"
+
+[project.urls]
+Homepage = "https://aitherium.github.io/awcams/"
+Repository = "https://github.com/Aitherium/awcams"
+Documentation = "https://aitherium.github.io/awcams/"
+Issues = "https://github.com/Aitherium/awcams/issues"
+
+[project.optional-dependencies]
+# The one-line event summaries look through a local vision model. Without this extra
+# events are still recorded, each with summary_error naming what is missing.
+vision = ["awvision>=0.3.2"]
+dev = ["pytest>=7.0"]
+
+[tool.setuptools.packages.find]
+include = ["awcams*"]

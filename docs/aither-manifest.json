@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "1",
+  "name": "awcams",
+  "description": "Private camera recording and one-line event summaries, on storage you own.",
+  "url": "https://aitherium.github.io/awcams/",
+  "repository": "https://github.com/Aitherium/awcams",
+  "kind": "tool",
+  "status": "public",
+  "adopt": "Point it at one RTSP camera, enable it, and read back a one-line description of each event.",
+  "pairs_with": [
+    "awvision",
+    "awnode"
+  ],
+  "includes": [],
+  "speaks_to": "Home Assistant (REST + camera/stream websocket) or any RTSP camera, via ffmpeg",
+  "generated_at": "2026-12-29T19:59:40Z"
+}
