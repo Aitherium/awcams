@@ -288,3 +288,44 @@ def test_footage_and_the_event_db_are_private(tmp_path):
     store.add_event("camera.porch", 1.0, "motion")
     assert (tmp_path / "db").stat().st_mode & 0o077 == 0
     assert os.stat(tmp_path / "db" / "awcams.db").st_mode & 0o077 == 0
+
+
+def test_summarize_rejects_empty_dns_and_public_ipv4_mapped_ipv6_and_bounds_one_line():
+    from awcams.summarize import endpoint_problem, one_line
+
+    assert "no addresses" in endpoint_problem("http://empty.local:8098", resolve=lambda _: [])
+    assert "not on this host" in endpoint_problem(
+        "http://mapped-public.local:8098", resolve=lambda _: ["::ffff:8.8.8.8"]
+    )
+    assert endpoint_problem(
+        "http://mapped-lan.local:8098", resolve=lambda _: ["::ffff:192.168.1.50"]
+    ) == ""
+    out = one_line("X" * 300, limit=50)
+    assert len(out) <= 50 and out.endswith(".")
+    assert one_line("hello", limit=0) == ""
+
+
+def test_api_rejects_non_finite_since_query(tmp_path):
+    import urllib.error
+    import urllib.request
+    from awcams.api import make_server
+
+    store = Store(tmp_path / "awcams.db")
+    srv = make_server(store, tmp_path / "clips", port=0, token="tok")
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        for bad in ("nan", "inf", "-inf"):
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/events?since={bad}",
+                headers={"Authorization": "Bearer tok"},
+            )
+            with pytest.raises(urllib.error.HTTPError) as exc:
+                urllib.request.urlopen(req, timeout=5)
+            assert exc.value.code == 400
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        t.join(timeout=2)
+

@@ -136,10 +136,11 @@ class Daemon:
                     st.recorder.start()
                     log.info("%s: recording from %s", eid, redact_url(src))
                 except (HAError, media.MediaError, OSError) as exc:
-                    st.last_error = str(exc)
+                    msg = " ".join(redact_url(w) if "://" in w else w for w in str(exc).split())
+                    st.last_error = msg
                     st.recorder = None
                     st.restart_after = now + RESTART_BACKOFF_S
-                    log.warning("%s: cannot record: %s", eid, exc)
+                    log.warning("%s: cannot record: %s", eid, msg)
             elif not want and running:
                 st.recorder.stop()
                 st.recorder = None
@@ -163,7 +164,8 @@ class Daemon:
                         raise
             return media.grab_frame(self.cfg.sources[st.entity_id], path)
         except (HAError, media.MediaError, OSError, KeyError) as exc:
-            st.last_error = f"frame: {exc}"
+            msg = " ".join(redact_url(w) if "://" in w else w for w in str(exc).split())
+            st.last_error = f"frame: {msg}"
             _unlink(path)
             return None
 

@@ -67,6 +67,8 @@ def endpoint_problem(endpoint: str, resolve: Callable = _resolve) -> str:
         addrs = [host] if host == "localhost" else resolve(host)
     except OSError:
         return f"vision endpoint host {host} does not resolve"
+    if not addrs:
+        return f"vision endpoint host {host} resolved to no addresses"
     for a in addrs:
         if a == "localhost":
             continue
@@ -74,6 +76,8 @@ def endpoint_problem(endpoint: str, resolve: Callable = _resolve) -> str:
             ip = ipaddress.ip_address(a.split("%", 1)[0])
         except ValueError:
             return f"vision endpoint host {host} resolved to {a}"
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
         if not any(ip in n for n in _LOCAL_NETS):
             return f"vision endpoint {host} is not on this host or the home network"
     return ""
@@ -81,13 +85,21 @@ def endpoint_problem(endpoint: str, resolve: Callable = _resolve) -> str:
 
 def one_line(text: str, limit: int = LIMIT) -> str:
     flat = re.sub(r"[`*_#>{}\[\]]", "", " ".join((text or "").split()))
+    if limit <= 0:
+        return ""
     if len(flat) <= limit:
         return flat
     cut = flat[:limit]
     stop = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
     if stop >= 40:
         return cut[: stop + 1]
-    return cut.rsplit(" ", 1)[0].rstrip(",;:") + "."
+    if " " in cut:
+        head = cut.rsplit(" ", 1)[0].rstrip(",;:")
+    else:
+        head = cut[: max(0, limit - 1)].rstrip(",;:")
+    if not head:
+        return cut[:limit]
+    return (head[: max(0, limit - 1)] + ".") if len(head) >= limit else (head + ".")
 
 
 def _default_look() -> Optional[Callable]:
