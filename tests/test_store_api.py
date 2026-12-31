@@ -329,3 +329,49 @@ def test_api_rejects_non_finite_since_query(tmp_path):
         srv.server_close()
         t.join(timeout=2)
 
+
+def test_redact_text_and_recorder_exit_reason_scrub_quoted_urls(tmp_path):
+    import io
+    import types
+    from awcams.config import redact_text
+    from awcams.media import Recorder
+
+    line = (
+        "Error opening input file 'rtsp://alice:s3cr3t@192.168.1.50:554/stream1': "
+        "also [http://ha.local/api/hls/tok12345/master.m3u8]"
+    )
+    scrubbed = redact_text(line)
+    assert "s3cr3t" not in scrubbed and "tok12345" not in scrubbed
+    assert "'rtsp://***@192.168.1.50:554/stream1':" in scrubbed
+    assert "[http://ha.local/api/hls/***/master.m3u8]" in scrubbed
+
+    rec = Recorder("camera.porch", "rtsp://alice:s3cr3t@192.168.1.50:554/stream1", tmp_path, 60)
+    rec.proc = types.SimpleNamespace(
+        poll=lambda: 1,
+        returncode=1,
+        stderr=io.BytesIO(line.encode("utf-8")),
+    )
+    reason = rec.exit_reason()
+    assert "s3cr3t" not in reason and "tok12345" not in reason
+
+
+def test_set_flags_rolls_back_camera_update_if_consent_log_insert_fails(tmp_path):
+    import sqlite3
+
+    store = Store(tmp_path / "awcams.db")
+    store.upsert_camera("camera.porch", "Porch", "rtsp")
+    # Force INSERT INTO consent_log to fail via SQLite trigger
+    store._db.execute(
+        "CREATE TRIGGER fail_consent BEFORE INSERT ON consent_log "
+        "BEGIN SELECT RAISE(ABORT, 'disk full'); END"
+    )
+    store._db.commit()
+    with pytest.raises(sqlite3.IntegrityError):
+        store.set_flags("camera.porch", by="owner", record=True)
+    # Trigger another write to verify no uncommitted UPDATE lingered on the connection
+    store.add_event("camera.porch", 10.0, "motion")
+    cam = store.camera("camera.porch")
+    assert cam["record"] == 0
+    assert store.consent_log() == []
+
+

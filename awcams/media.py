@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from .config import redact_url, slug
+from .config import redact_text, redact_url, slug
 
 SEGMENT_PATTERN = "%Y%m%d-%H%M%S"
 SEGMENT_EXTS = (".mkv", ".mp4", ".ts")
@@ -148,7 +148,7 @@ class Recorder:
             except (OSError, ValueError, AttributeError):
                 lines = []
         tail = lines[-1:] or [f"exit {self.proc.returncode}"]
-        return " ".join(redact_url(w) if "://" in w else w for w in tail[0].split())
+        return redact_text(tail[0])
 
     def stop(self, timeout: float = 10.0) -> None:
         if not self.running():

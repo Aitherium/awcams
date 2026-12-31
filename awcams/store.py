@@ -114,13 +114,13 @@ class Store:
                    if value is not None]
         if changes:
             with self._lock:
-                for name, intval in changes:
-                    self._db.execute(f"UPDATE cameras SET {name}=? WHERE entity_id=?",
-                                     (intval, entity_id))
-                    self._db.execute(
-                        "INSERT INTO consent_log (entity_id, field, value, by_whom, at) "
-                        "VALUES (?,?,?,?,?)", (entity_id, name, intval, by, now))
-                self._db.commit()
+                with self._db:
+                    for name, intval in changes:
+                        self._db.execute(f"UPDATE cameras SET {name}=? WHERE entity_id=?",
+                                         (intval, entity_id))
+                        self._db.execute(
+                            "INSERT INTO consent_log (entity_id, field, value, by_whom, at) "
+                            "VALUES (?,?,?,?,?)", (entity_id, name, intval, by, now))
         return self.camera(entity_id)
 
     def camera(self, entity_id: str) -> Optional[dict]:
