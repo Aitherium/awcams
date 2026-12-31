@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Optional
 
 from . import media, retention
-from .config import Config, kill_switch, redact_url
+from .config import Config, kill_switch, redact_text, redact_url
 from .detect import EventTracker, FrameDiffTrigger
 from .ha import HAClient, HAError, cameras_from_states, motion_active
 from .store import Store
@@ -136,10 +136,11 @@ class Daemon:
                     st.recorder.start()
                     log.info("%s: recording from %s", eid, redact_url(src))
                 except (HAError, media.MediaError, OSError) as exc:
-                    st.last_error = str(exc)
+                    msg = redact_text(str(exc))
+                    st.last_error = msg
                     st.recorder = None
                     st.restart_after = now + RESTART_BACKOFF_S
-                    log.warning("%s: cannot record: %s", eid, exc)
+                    log.warning("%s: cannot record: %s", eid, msg)
             elif not want and running:
                 st.recorder.stop()
                 st.recorder = None
@@ -163,7 +164,8 @@ class Daemon:
                         raise
             return media.grab_frame(self.cfg.sources[st.entity_id], path)
         except (HAError, media.MediaError, OSError, KeyError) as exc:
-            st.last_error = f"frame: {exc}"
+            msg = redact_text(str(exc))
+            st.last_error = f"frame: {msg}"
             _unlink(path)
             return None
 

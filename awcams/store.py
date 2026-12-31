@@ -109,13 +109,18 @@ class Store:
         if self.camera(entity_id) is None:
             raise KeyError(f"unknown camera {entity_id} (run `awcams discover` first)")
         now = now if now is not None else time.time()
-        for name, value in (("record", record), ("events", events)):
-            if value is None:
-                continue
-            self._write(f"UPDATE cameras SET {name}=? WHERE entity_id=?",
-                        (int(bool(value)), entity_id))
-            self._write("INSERT INTO consent_log (entity_id, field, value, by_whom, at) "
-                        "VALUES (?,?,?,?,?)", (entity_id, name, int(bool(value)), by, now))
+        changes = [(name, int(bool(value)))
+                   for name, value in (("record", record), ("events", events))
+                   if value is not None]
+        if changes:
+            with self._lock:
+                with self._db:
+                    for name, intval in changes:
+                        self._db.execute(f"UPDATE cameras SET {name}=? WHERE entity_id=?",
+                                         (intval, entity_id))
+                        self._db.execute(
+                            "INSERT INTO consent_log (entity_id, field, value, by_whom, at) "
+                            "VALUES (?,?,?,?,?)", (entity_id, name, intval, by, now))
         return self.camera(entity_id)
 
     def camera(self, entity_id: str) -> Optional[dict]:

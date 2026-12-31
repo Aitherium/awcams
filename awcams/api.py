@@ -23,8 +23,10 @@ DNS-rebound page cannot read it through a browser either.
 """
 from __future__ import annotations
 
+import contextlib
 import hmac
 import json
+import math
 import os
 import re
 import subprocess
@@ -112,9 +114,11 @@ def make_server(store: Store, clips_root, host: str = "127.0.0.1", port: int = 8
                 q = parse_qs(url.query)
                 try:
                     since = float(q["since"][0]) if "since" in q else None
+                    if since is not None and not math.isfinite(since):
+                        raise ValueError("since must be finite")
                     limit = int(q.get("limit", ["50"])[0])
                 except ValueError:
-                    return self._json(400, {"error": "since must be a number, limit an int"})
+                    return self._json(400, {"error": "since must be a finite number, limit an int"})
                 return self._json(200, {"events": store.events(q.get("camera", [None])[0],
                                                                since, limit)})
             m = re.fullmatch(r"/events/(\d+)(/clip)?", path)
@@ -141,8 +145,10 @@ def make_server(store: Store, clips_root, host: str = "127.0.0.1", port: int = 8
                 try:
                     start = float(q["start"][0]) if "start" in q else float(
                         ev.get("clip_offset_s") or 0.0)
+                    if not math.isfinite(start):
+                        raise ValueError("start must be finite")
                 except ValueError:
-                    return self._json(400, {"error": "start must be a number"})
+                    return self._json(400, {"error": "start must be a finite number"})
                 return self._remux_mp4(p, max(0.0, start))
             size = p.stat().st_size
             rng = byte_range(self.headers.get("Range", ""), size)
@@ -207,8 +213,10 @@ def make_server(store: Store, clips_root, host: str = "127.0.0.1", port: int = 8
             finally:
                 if proc.poll() is None:
                     proc.kill()
-                proc.wait()
-                proc.stdout.close()
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    proc.wait(timeout=5)
+                if proc.stdout is not None:
+                    proc.stdout.close()
             return None
 
         def do_POST(self):  # noqa: N802

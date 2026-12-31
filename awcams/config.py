@@ -137,6 +137,9 @@ def kill_switch(env: Optional[dict] = None) -> bool:
     return str(env.get(KILL_ENV, "")).strip().lower() in ("0", "false", "off", "no")
 
 
+_URL_RE = re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*://[^\s'\"<>()\[\]]+")
+
+
 def redact_url(url: str) -> str:
     """``rtsp://user:pw@host/x`` -> ``rtsp://***@host/x``; a Home Assistant HLS path
     (``/api/hls/<stream token>/...``) loses its token too."""
@@ -151,6 +154,11 @@ def redact_url(url: str) -> str:
         netloc = "***@" + netloc.rsplit("@", 1)[1]
     path = re.sub(r"(/api/hls/)[^/]+", r"\1***", parts.path)
     return urlunsplit((parts.scheme, netloc, path, "", ""))
+
+
+def redact_text(text: str) -> str:
+    """Redact credentials/tokens from every URL inside arbitrary text (quoted or bare)."""
+    return _URL_RE.sub(lambda m: redact_url(m.group(0)), str(text or ""))
 
 
 def has_userinfo(url: str) -> bool:

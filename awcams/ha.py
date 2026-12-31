@@ -18,6 +18,7 @@ RFC 6455 a single request/response needs (text frames, client masking, no extens
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import os
 import socket
@@ -164,16 +165,27 @@ class _Reader:
         return out
 
 
-def _ws_recv(rd: "_Reader") -> dict:
+_MAX_WS_HEAD = 65536
+_MAX_WS_FRAME = 16 * 1024 * 1024
+
+
+def _ws_recv(rd: "_Reader", deadline: Optional[float] = None) -> dict:
     """One text message as JSON. Continuation frames are joined; pings are skipped."""
+    import time
+
     parts = []
+    total = 0
     while True:
+        if deadline is not None and time.monotonic() >= deadline:
+            raise HAError("websocket timed out waiting for frame")
         b1, b2 = rd.read(2)
         n = b2 & 0x7F
         if n == 126:
             n = struct.unpack("!H", rd.read(2))[0]
         elif n == 127:
             n = struct.unpack("!Q", rd.read(8))[0]
+        if n > _MAX_WS_FRAME or total + n > _MAX_WS_FRAME:
+            raise HAError(f"websocket frame too large ({n} bytes)")
         mask = rd.read(4) if b2 & 0x80 else None
         data = rd.read(n)
         if mask:
@@ -184,22 +196,32 @@ def _ws_recv(rd: "_Reader") -> dict:
         if op in (0x9, 0xA):
             continue
         parts.append(data)
+        total += len(data)
         if b1 & 0x80:
             return json.loads(b"".join(parts).decode("utf-8"))
 
 
 def ws_call(base_url: str, token: str, message: dict, timeout: float = 10.0) -> dict:
     """Authenticate, send ``message`` as id 1, return its ``result``. Raises HAError."""
+    import time
+
     if not token:
         raise HAError("no Home Assistant token (set AWCAMS_HA_TOKEN)")
     u = urlsplit(base_url)
     secure = u.scheme == "https"
     host, port = u.hostname or "127.0.0.1", u.port or (443 if secure else 80)
+    deadline = time.monotonic() + max(0.1, float(timeout))
+    raw_sock = None
+    sock = None
     try:
-        sock = socket.create_connection((host, port), timeout=timeout)
+        raw_sock = socket.create_connection((host, port), timeout=timeout)
+        sock = raw_sock
         if secure:
-            sock = ssl.create_default_context().wrap_socket(sock, server_hostname=host)
+            sock = ssl.create_default_context().wrap_socket(raw_sock, server_hostname=host)
     except OSError as exc:
+        if raw_sock is not None:
+            with contextlib.suppress(OSError):
+                raw_sock.close()
         raise HAError(f"websocket connect {host}:{port}: {exc}") from exc
     try:
         key = base64.b64encode(os.urandom(16)).decode()
@@ -209,21 +231,25 @@ def ws_call(base_url: str, token: str, message: dict, timeout: float = 10.0) -> 
                      .encode())
         head = b""
         while b"\r\n\r\n" not in head:
+            if time.monotonic() >= deadline:
+                raise HAError("websocket handshake timed out")
             chunk = sock.recv(1024)
             if not chunk:
                 raise HAError("websocket handshake: connection closed")
             head += chunk
+            if len(head) > _MAX_WS_HEAD:
+                raise HAError("websocket handshake headers too large")
         if b" 101 " not in head.split(b"\r\n", 1)[0]:
             raise HAError("websocket handshake refused: " + head.split(b"\r\n", 1)[0].decode(
                 "latin-1"))
         rd = _Reader(sock, head.split(b"\r\n\r\n", 1)[1])
-        _ws_recv(rd)  # auth_required
+        _ws_recv(rd, deadline=deadline)  # auth_required
         _ws_send(sock, json.dumps({"type": "auth", "access_token": token}))
-        if _ws_recv(rd).get("type") != "auth_ok":
+        if _ws_recv(rd, deadline=deadline).get("type") != "auth_ok":
             raise HAError("websocket auth refused (check the token)")
         _ws_send(sock, json.dumps({"id": 1, **message}))
         while True:
-            msg = _ws_recv(rd)
+            msg = _ws_recv(rd, deadline=deadline)
             if msg.get("id") == 1 and msg.get("type") == "result":
                 if not msg.get("success"):
                     err = (msg.get("error") or {}).get("message", "unknown error")
@@ -232,7 +258,6 @@ def ws_call(base_url: str, token: str, message: dict, timeout: float = 10.0) -> 
     except OSError as exc:
         raise HAError(f"websocket: {exc}") from exc
     finally:
-        try:
-            sock.close()
-        except OSError:
-            pass
+        if sock is not None:
+            with contextlib.suppress(OSError):
+                sock.close()
